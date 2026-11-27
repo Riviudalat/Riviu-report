@@ -56,6 +56,17 @@ describe('table helpers', () => {
     expect(filterRows(rows, { search: 'cafe may', partner: 'Spa' })).toEqual([]);
   });
 
+  it('filters by partner however each link spells it, like the partner list and the exports', () => {
+    // 27/11/2026: Threads links named "Tiệm nướng Trạm Dừng Chill" (119) and "Tiệm Nướng Trạm Dừng Chill" (36);
+    // filtering by the listed spelling showed only the 36 while the export had all 155.
+    const rows = [
+      row({ id: 1, partners: ['Tiệm Nướng Trạm Dừng Chill'] }),
+      row({ id: 2, partners: ['Komen', 'Tiệm nướng  Trạm Dừng Chill'] }),
+      row({ id: 3, partners: ['Tiệm Nướng Màu Vàng'] }),
+    ];
+    expect(filterRows(rows, { search: '', partner: 'Tiệm Nướng Trạm Dừng Chill' }).map(item => item.id)).toEqual([1, 2]);
+  });
+
   it('labels the scan status', () => {
     expect(scanStatusView(row({ status: '' })).label).toBe('Chưa quét');
     expect(scanStatusView(row({ status: 'Success' }))).toMatchObject({ label: 'OK', tone: 'success' });

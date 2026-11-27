@@ -7,7 +7,7 @@ import { Picker, type PickerOption } from '@/components/ui/picker';
 import { formatNumber, formatResultNumber } from '@/lib/format';
 import { PLATFORM_KEYS, platformConfig, type PlatformKey } from '@/lib/platforms';
 import {
-  columnTotals, comparePosters, filterRows, lastUpdateText, linkKind, metricColumns, posterReport, scanStatusView, shortLink, shortUpdate,
+  columnTotals, comparePosters, filterRows, lastUpdateText, linkKind, metricColumns, partnerKey, posterReport, scanStatusView, shortLink, shortUpdate,
   type LinkKind, type RdRow, type ScanStatusTone,
 } from '@/lib/riviuData';
 import { scanIsBusy, viewerScanText } from '@/lib/scan';
@@ -276,12 +276,13 @@ export function LinkTablePanel({ className }: { className?: string }) {
   const allRows = useMemo(() => (table.state === 'ready' ? table.rows : []), [table]);
   const partnerOptions = useMemo<PickerOption[]>(() => {
     if (table.state !== 'ready') return [];
+    // Counted per partner however each link spells it, like the filter (partnerKey).
     const counts = new Map<string, number>();
-    for (const row of table.rows) for (const name of row.partners) counts.set(name, (counts.get(name) || 0) + 1);
+    for (const row of table.rows) for (const key of new Set(row.partners.map(partnerKey))) counts.set(key, (counts.get(key) || 0) + 1);
     const names = [...table.partners].sort((a, b) => a.localeCompare(b, 'vi'));
     return [
       { value: '', label: 'Tất cả đối tác', hint: formatNumber(table.rows.length) },
-      ...names.map(name => ({ value: name, label: name, hint: formatNumber(counts.get(name) || 0) })),
+      ...names.map(name => ({ value: name, label: name, hint: formatNumber(counts.get(partnerKey(name)) || 0) })),
     ];
   }, [table]);
   const partner = partnerOptions.some(option => option.value && option.value === partnerFilter) ? partnerFilter : '';

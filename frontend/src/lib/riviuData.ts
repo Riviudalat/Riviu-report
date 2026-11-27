@@ -220,10 +220,20 @@ export function posterReport(rows: readonly RdRow[]): { counts: Map<string, numb
   return { counts, sorted };
 }
 
+/**
+ * One partner however staff typed it: the server's partner_dedup_key (riviu/workbook/partners.py),
+ * so "Tiệm nướng Trạm Dừng Chill" and "Tiệm Nướng Trạm Dừng Chill" are the same partner here as in
+ * the partner list and the exports.
+ */
+export function partnerKey(name: string): string {
+  return name.normalize('NFC').replace(/[\u200b-\u200d\ufeff\u00ad]/g, '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi');
+}
+
 export function filterRows(rows: readonly RdRow[], { search, partner, poster }: RowFilter): RdRow[] {
   const needle = normalizeVietnameseKey(search);
+  const wanted = partner ? partnerKey(partner) : '';
   return rows.filter(row => {
-    if (partner && !row.partners.includes(partner)) return false;
+    if (wanted && !row.partners.some(name => partnerKey(name) === wanted)) return false;
     if (poster && posterOf(row) !== poster) return false;
     if (!needle) return true;
     const text = normalizeVietnameseKey([row.channel, row.nguoiAir || '', row.link, row.partners.join(' '), row.ngayAir, row.status].join(' '));
@@ -256,7 +266,7 @@ export function partnerSummary(rows: readonly RdRow[], platform: PlatformKey): P
     const seen = new Set<string>();
     for (const name of row.partners) {
       const partner = name.replace(/\s+/g, ' ').trim();
-      const key = partner.toLocaleLowerCase('vi');
+      const key = partnerKey(partner);
       if (!partner || seen.has(key)) continue;
       seen.add(key);
       const group = groups.get(key) ?? { partner, rows: [] };
