@@ -21,6 +21,8 @@ left it (`riviu.store.published`: links added since that scan started, and a run
 numbers, appear only when a scan of the month ends). `report-posters` and
 `by: "poster"` do the same per Người đăng (nguoi_air; a blank one is "Chưa rõ người đăng"), one
 report per poster with an extra ĐỐI TÁC column. All of them are reads the public viewer makes (`security.VIEWER_GET_PATHS` / `VIEWER_POST_PATHS`).
+A partner report whose posts have Riviu Manager comments gets a "Comment" tab with their public links
+(`riviu.manager_comments`); poster reports do not.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from datetime import date, datetime
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, Response
 
-from riviu import internal_scan
+from riviu import internal_scan, manager_comments
 from riviu.reports import build_export_payload_from_rows, build_poster_export_payload_from_rows, poster_link_counts
 from riviu.source_files import content_disposition
 from riviu.store import config as store_config
@@ -288,9 +290,10 @@ async def riviu_data_export_report(data: dict):
     if not isinstance(selected, list) or not selected:
         return JSONResponse({"error": f"Vui lòng chọn ít nhất một {'người đăng' if by_poster else 'đối tác'}"}, status_code=400)
     build = build_poster_export_payload_from_rows if by_poster else build_export_payload_from_rows
+    extra = {} if by_poster else {"comments": await manager_comments.fresh_report_index(platform)}
     try:
         payload = await asyncio.to_thread(
-            build, sheet_rows, selected, bool(data.get("applyMinViews", True)), min_views, period, platform,
+            build, sheet_rows, selected, bool(data.get("applyMinViews", True)), min_views, period, platform, **extra,
         )
     except ValueError as error:
         return JSONResponse({"error": str(error)}, status_code=404 if "Không tìm thấy" in str(error) else 400)

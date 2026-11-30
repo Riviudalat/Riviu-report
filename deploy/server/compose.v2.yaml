@@ -26,6 +26,9 @@ services:
       RIVIU_STORAGE: postgres
       RIVIU_DATABASE_URL_FILE: /run/secrets/riviu_database_url
       RIVIU_SCAN_TOKEN_FILE: /run/secrets/riviu_scan_token
+      # Riviu Manager comments in partner reports (docs/riviu-data-postgres.md); the host file must
+      # exist before `up` (Docker would create a directory in its place).
+      RIVIU_DATA_COMMENTS_TOKEN_FILE: /run/secrets/riviu_data_comments_token
       # Docker may route the published port through either network's gateway (both are the
       # host, where nginx runs); trust both, or every user shares one IP for the login limit.
       RIVIU_FORWARDED_ALLOW_IPS: 172.31.111.1,192.168.16.1
@@ -36,6 +39,7 @@ services:
       - /etc/riviu/secret.key:/run/secrets/riviu_secret_key:ro
       - /etc/riviu-v2/db-url:/run/secrets/riviu_database_url:ro
       - /etc/riviu-v2/scan-token:/run/secrets/riviu_scan_token:ro
+      - /etc/riviu-v2/data-comments-token:/run/secrets/riviu_data_comments_token:ro
     ports:
       - "127.0.0.1:18111:8000"
     mem_limit: 4g

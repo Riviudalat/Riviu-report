@@ -76,6 +76,8 @@ def test_every_route_outside_the_viewer_allowlist_needs_the_admin_login(server, 
         # The same reads on Riviu Data (RIVIU_STORAGE=postgres; 404 here on workbook storage).
         ("GET", "/riviu-data/months"), ("GET", "/riviu-data/rows"), ("GET", "/riviu-data/report-partners"),
         ("GET", "/riviu-data/report-posters"), ("POST", "/riviu-data/export-report"),
+        # Public pages of Riviu Manager comments linked from partner reports (signed keys only).
+        ("GET", "/comment/{key}"), ("GET", "/comment/{key}/anh/{image_id}"),
     }
 
 

@@ -16,9 +16,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from riviu import scan_service, scan_state, scheduler, server_context, server_mode
+from riviu import manager_comments, scan_service, scan_state, scheduler, server_context, server_mode
 from riviu.api import (
     auth,
+    comments,
     export,
     google,
     internal,
@@ -174,6 +175,8 @@ sys.modules[__name__].__class__ = _StateForwardingModule
 server_mode.activate_from_environment()
 # RIVIU_STORAGE (default workbook); postgres only in server mode. StoreConfigError stops the import.
 store_config.activate_from_environment()
+# Riviu Manager comments in partner reports (server mode, off without RIVIU_DATA_COMMENTS_TOKEN_FILE).
+manager_comments.activate_from_environment()
 
 os.makedirs(server_context.EXCEL_DIR, exist_ok=True)
 
@@ -185,11 +188,13 @@ async def lifespan(_app):
     if server_mode.ACTIVE is not None:
         scan_service.schedule_resume()
         scheduler.start()
+        manager_comments.start()
     try:
         yield
     finally:
         await scan_service.stop_resume()
         await scheduler.stop()
+        await manager_comments.stop()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -217,6 +222,7 @@ for _router in (
     scan_settings.router,
     internal.router,
     riviu_data.router,
+    comments.router,
 ):
     app.include_router(_router)
 

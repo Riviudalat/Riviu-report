@@ -191,6 +191,16 @@ REPORT_ACCENT = "FF6B00"
 REPORT_ACCENT_TEXT = "9A3412"
 REPORT_TOTAL_FILL = "FFF7ED"
 MEDIA_LABELS = {TIKTOK_MEDIA_PHOTO: "Ảnh", TIKTOK_MEDIA_VIDEO: "Video"}
+# The "Comment" tab of a partner report (comments Riviu Manager posted under its posts).
+COMMENT_SHEET_TITLE = "Comment"
+COMMENT_POST_LINK = "LINK BÀI"
+COMMENT_LINK = "LINK COMMENT"
+COMMENT_SHOTS = "ẢNH CHỤP"
+COMMENT_SHOTS_LABEL = "Xem ảnh"
+COMMENT_COLUMNS = ["NGÀY AIR", "TÊN KÊNH", COMMENT_POST_LINK, COMMENT_LINK, COMMENT_SHOTS]
+COMMENT_LINK_COLUMNS = {COMMENT_POST_LINK, COMMENT_LINK}
+COMMENT_COLUMN_WIDTHS = {"NGÀY AIR": 14, "TÊN KÊNH": 24, COMMENT_POST_LINK: 50, COMMENT_LINK: 50, COMMENT_SHOTS: 14}
+COMMENT_MAX_TEXT_WIDTH = {"TÊN KÊNH": 40, COMMENT_POST_LINK: 90, COMMENT_LINK: 90}
 
 
 def report_columns(spec, subject=SUBJECT_PARTNER):
@@ -278,20 +288,21 @@ def report_platform_icon_path(spec):
     return os.path.join(paths.REPORT_ICONS_DIR, f"{spec.key}.png")
 
 
-def report_column_widths(columns, values_by_column):
+def report_column_widths(columns, values_by_column, base_widths=REPORT_COLUMN_WIDTHS, max_text_widths=REPORT_MAX_TEXT_WIDTH):
     widths = []
     for header in columns:
-        width = REPORT_COLUMN_WIDTHS.get(header, 14)
+        width = base_widths.get(header, 14)
         longest = max((len(str(value)) for value in values_by_column.get(header, ()) if value), default=0)
-        if header in REPORT_MAX_TEXT_WIDTH:
-            width = max(width, min(longest + 2, REPORT_MAX_TEXT_WIDTH[header]))
+        if header in max_text_widths:
+            width = max(width, min(longest + 2, max_text_widths[header]))
         # The label is bold, so it gets a little more than its character count.
         width = max(width, round(len(report_header_label(header)) * 1.2) + REPORT_FILTER_BUTTON_WIDTH)
         widths.append(width)
     return widths
 
 
-def write_report_banner(ws, spec, partner, link_count, columns, widths, subject=SUBJECT_PARTNER):
+def write_report_banner(ws, spec, partner, link_count, columns, widths, subject=SUBJECT_PARTNER, *, title=None, summary=None):
+    """Rows 1–2 of a report sheet. `title` / `summary` replace the default title and "Tổng link" line."""
     ws.row_dimensions[1].height = 42
     ws.row_dimensions[2].height = 26
     # Final widths first: the images below are centred from them.
@@ -304,7 +315,7 @@ def write_report_banner(ws, spec, partner, link_count, columns, widths, subject=
     last_column = get_column_letter(len(columns))
     ws.merge_cells(start_row=1, start_column=2, end_row=1, end_column=len(columns) - 1)
     title_cell = ws["B1"]
-    title_cell.value = f"BÁO CÁO {spec.label.upper()} - {SUBJECT_TITLES[subject]}: {partner}"
+    title_cell.value = title or f"BÁO CÁO {spec.label.upper()} - {SUBJECT_TITLES[subject]}: {partner}"
     title_cell.fill = PatternFill("solid", fgColor=REPORT_ACCENT)
     title_cell.font = Font(color="FFFFFF", bold=True, size=14)
     title_cell.alignment = Alignment(horizontal="center", vertical="center")
@@ -312,7 +323,7 @@ def write_report_banner(ws, spec, partner, link_count, columns, widths, subject=
 
     # Row 2: only the metadata line, across the whole width.
     ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(columns))
-    ws["A2"] = f"Tổng link: {link_count} • Ngày cập nhật: {format_display_datetime()}"
+    ws["A2"] = f"{summary or f'Tổng link: {link_count}'} • Ngày cập nhật: {format_display_datetime()}"
     ws["A2"].font = Font(color=REPORT_ACCENT_TEXT, italic=True, bold=True)
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
 
@@ -339,10 +350,63 @@ def write_report_total(ws, spec, frame, columns, total_row, border):
         cell.alignment = Alignment(horizontal="right")
 
 
+def write_comment_sheet(wb, spec, partner, entries, parse_date, border):
+    """The "Comment" tab: one line per comment Riviu Manager posted under one of the report's posts, with
+    the post, the comment's own link and this server's public page of its screenshots."""
+    ws = wb.create_sheet(COMMENT_SHEET_TITLE)
+    columns = COMMENT_COLUMNS
+    table = [
+        [
+            report_cell_value("NGÀY AIR", row.get("NGÀY AIR", ""), parse_date),
+            report_cell_value("TÊN KÊNH", row.get("TÊN KÊNH", "")),
+            clean_text(row.get("LINK AIR", "")),
+            clean_text(comment.comment_url),
+            COMMENT_SHOTS_LABEL,
+        ]
+        for row, comment in entries
+    ]
+    values_by_column = {header: [values[index] for values in table] for index, header in enumerate(columns)}
+    widths = report_column_widths(columns, values_by_column, COMMENT_COLUMN_WIDTHS, COMMENT_MAX_TEXT_WIDTH)
+    write_report_banner(
+        ws, spec, partner, len(entries), columns, widths,
+        title=f"COMMENT {spec.label.upper()} - {SUBJECT_TITLES[SUBJECT_PARTNER]}: {partner}",
+        summary=f"Tổng comment: {len(entries)}",
+    )
+    header_row, first_row = 3, 4
+    for col_index, header in enumerate(columns, start=1):
+        cell = ws.cell(row=header_row, column=col_index, value=report_header_label(header))
+        cell.fill = PatternFill("solid", fgColor=REPORT_ACCENT)
+        cell.font = Font(color="FFFFFF", bold=True)
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = border
+    for row_index, (values, (_row, comment)) in enumerate(zip(table, entries), start=first_row):
+        for col_index, (header, value) in enumerate(zip(columns, values), start=1):
+            cell = set_cell_literal(ws.cell(row=row_index, column=col_index), value)
+            link = comment.public_url if header == COMMENT_SHOTS else value if header in COMMENT_LINK_COLUMNS else ""
+            cell.border = border
+            if isinstance(link, str) and link.startswith("http"):
+                cell.hyperlink = link
+                cell.style = "Hyperlink"
+                cell.border = border
+            if header == "NGÀY AIR":
+                cell.number_format = "dd/mm/yyyy"
+            cell.alignment = Alignment(
+                horizontal="center" if header in {"NGÀY AIR", COMMENT_SHOTS} else None, vertical="top", wrap_text=False,
+            )
+    last_row = max(first_row, first_row + len(table) - 1)
+    ws.freeze_panes = f"A{first_row}"
+    ws.auto_filter.ref = f"A{header_row}:{get_column_letter(len(columns))}{last_row}"
+
+
 def build_partner_report(
     partner, rows, *, apply_min_views=True, min_views=100, platform="tiktok", parse_date=None, subject=SUBJECT_PARTNER,
+    comments=None,
 ):
-    """One partner's report; with subject=SUBJECT_POSTER, one Người đăng's (titled so, plus ĐỐI TÁC)."""
+    """One partner's report; with subject=SUBJECT_POSTER, one Người đăng's (titled so, plus ĐỐI TÁC).
+
+    comments: a riviu.manager_comments.CommentIndex (or anything with `for_row(row)`); a partner report
+    whose posts have comments gets a "Comment" tab (write_comment_sheet). Poster reports never do.
+    """
     spec = get_platform(platform)
     parse_date = parse_date or report_date_parser()
     columns = report_columns(spec, subject)
@@ -350,6 +414,9 @@ def build_partner_report(
         row for row in rows
         if is_exportable_report_row(row, apply_min_views=apply_min_views, min_views=min_views)
     ]
+    comment_entries = [
+        (row, comment) for row in valid_rows for comment in comments.for_row(row)
+    ] if comments and subject == SUBJECT_PARTNER else []
     frame = pd.DataFrame(valid_rows)
     wb = Workbook()
     ws = wb.active
@@ -369,7 +436,10 @@ def build_partner_report(
             for header in columns
         ])
     values_by_column = {header: [row[index] for row in table] for index, header in enumerate(columns)}
-    write_report_banner(ws, spec, partner, len(frame), columns, report_column_widths(columns, values_by_column), subject)
+    write_report_banner(
+        ws, spec, partner, len(frame), columns, report_column_widths(columns, values_by_column), subject,
+        summary=f"Tổng link: {len(frame)} • Comment: {len(comment_entries)}" if comment_entries else None,
+    )
     for col_index, header in enumerate(columns, start=1):
         cell = ws.cell(row=table_header_row, column=col_index, value=report_header_label(header))
         cell.fill = PatternFill("solid", fgColor=REPORT_ACCENT)
@@ -416,6 +486,8 @@ def build_partner_report(
     ws.freeze_panes = f"A{data_start_row}"
     filter_last_row = (total_row - 1) if total_row else max(data_start_row, table_header_row)
     ws.auto_filter.ref = f"A{table_header_row}:{get_column_letter(len(columns))}{filter_last_row}"
+    if comment_entries:
+        write_comment_sheet(wb, spec, partner, comment_entries, parse_date, border)
 
     buffer = io.BytesIO()
     wb.save(buffer)
@@ -510,17 +582,22 @@ def select_export_partners(available_names, selected_partners):
     return partners
 
 
-def build_export_payload_from_rows(sheet_rows, selected_partners, apply_min_views, min_views, report_sheet, platform="tiktok"):
+def build_export_payload_from_rows(
+    sheet_rows, selected_partners, apply_min_views, min_views, report_sheet, platform="tiktok", comments=None,
+):
     """build_export_payload for rows that are already read (riviu.store, e.g. one Postgres month).
 
-    sheet_rows: a SheetReportRows; report_sheet labels the file names like a sheet name.
+    sheet_rows: a SheetReportRows; report_sheet labels the file names like a sheet name. comments: the
+    Riviu Manager comments for the "Comment" tab (build_partner_report), or None.
     """
     spec = get_platform(platform)
     available = [item["name"] for item in partner_link_counts(sheet_rows.partners, sheet_rows.rows, platform=spec.key)]
     partners = select_export_partners(available, selected_partners)
     export_timestamp = format_filename_datetime()
     rows_by_partner = group_rows_by_partner(sheet_rows.rows)
-    return render_export_payload(spec, partners, rows_by_partner, report_sheet, apply_min_views, min_views, export_timestamp)
+    return render_export_payload(
+        spec, partners, rows_by_partner, report_sheet, apply_min_views, min_views, export_timestamp, comments=comments,
+    )
 
 
 def build_poster_export_payload_from_rows(sheet_rows, selected_posters, apply_min_views, min_views, report_sheet, platform="tiktok"):
@@ -538,6 +615,7 @@ def build_poster_export_payload_from_rows(sheet_rows, selected_posters, apply_mi
 
 def render_export_payload(
     spec, partners, rows_by_partner, report_sheet, apply_min_views, min_views, export_timestamp, subject=SUBJECT_PARTNER,
+    comments=None,
 ):
     """One .xlsx (one partner) or a .zip of partner reports, from rows grouped by partner key.
 
@@ -552,7 +630,7 @@ def render_export_payload(
         key = partner if subject == SUBJECT_POSTER else partner_dedup_key(partner)
         return build_partner_report(
             partner, rows_by_partner.get(key, []), apply_min_views=apply_min_views, min_views=min_views,
-            platform=spec.key, parse_date=parse_date, subject=subject,
+            platform=spec.key, parse_date=parse_date, subject=subject, comments=comments,
         )
 
     if len(partners) == 1:

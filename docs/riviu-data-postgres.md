@@ -37,6 +37,8 @@ pure functions (`partner_link_counts`, `group_rows_by_partner`, `render_export_p
 | `RIVIU_DATABASE_URL_FILE` | File with the DSN `postgresql://riviu_scanner:<pw>@<host>:<port>/riviu_data` (preferred). |
 | `RIVIU_DATABASE_URL` | The DSN itself, if no file. The user **must** be `riviu_scanner`; the store also checks `current_user` at every connect. |
 | `RIVIU_SCAN_TOKEN_FILE` | Bearer tokens for `/internal/scan`, one per line: `<token> [scope,scope]` (default scope `scan:run`, token ≥ 32 chars) or `sha256:<hex of the token> [scopes]`. `#` starts a comment. Only SHA-256 digests are kept in memory. |
+| `RIVIU_DATA_COMMENTS_TOKEN_FILE` | Optional. File with the Riviu Data API token that has only `binh_luan:xem` (Riviu Data token `riviu-report`, id 9). Turns on Riviu Manager comments in partner reports (below). Unset, unreadable or not one token: off, logged, never fatal. |
+| `RIVIU_DATA_API_URL` | Riviu Data origin for that token, default `https://data.dalat.riviu.vn`. |
 
 Generate a token with `python -c "import secrets; print(secrets.token_urlsafe(32))"`; give the same
 value to Riviu Data (`RDA_SCAN_SECRET`) and to the timer (`RIVIU_SCAN_TOKEN_FILE` of
@@ -179,6 +181,26 @@ same partner list and the same Excel files as `/report-partners` / `/export-repo
 do the same per Người đăng (`nguoi_air`; a blank one is "Chưa rõ người đăng", listed last): each link
 counts once for its poster, and each poster's report adds an ĐỐI TÁC column. They
 read one month from `v_<platform>` LEFT JOIN `bao_cao.<platform>_chi_so` in one `REPEATABLE READ` transaction.
+
+**Riviu Manager comments (28/11/2026, owner's choice: "theo đối tác").** The Manager posts comments
+(seeding, scripts, replies) and sends each to Riviu Data with its own link, the link of the post it is
+under (`post_url`) and its screenshots (Riviu_Data_App `docs/manager-api.md` §7). With
+`RIVIU_DATA_COMMENTS_TOKEN_FILE` set, `riviu/manager_comments.py` reads `GET /api/v1/manager/comments`
+every 5 minutes (and before an export when the list is older than a minute, waiting at most 8 s) into
+`data/manager_comments.json`: id, network, links, times and the screenshot count, never the
+screenshots. A partner export adds a **Comment** tab when comments sit under the report's posts
+(after its filters): NGÀY ĐĂNG and TÊN KÊNH of the post, LINK BÀI, LINK COMMENT and ẢNH CHỤP ("Xem
+ảnh", a link to `/comment/<key>`); the main tab's second row adds "Comment: N". A comment is matched to a
+post by the post's id (TikTok video/photo id, also through the resolved link of a short link; Threads
+shortcode, so a renamed account still matches); a comment without `post_url`, or under a post that is not
+in the tables, is in no report. Poster reports have no Comment tab.
+
+`/comment/<key>` (`riviu/api/comments.py`) is public by the owner's decision of 27/11/2026: the key is
+`<comment id>-<HMAC>` under a key derived from `RIVIU_SECRET_KEY_FILE`, so only links this server wrote
+open (anything else is 404 without asking Riviu Data). The page and `/comment/<key>/anh/<image id>` read
+the comment and its 1280 px screenshots from Riviu Data at view time (signed links fetched only on Riviu
+Data's own origin, without the token), so a screenshot sent after the export still shows, and no copy is
+kept on this server's disk.
 
 ## The web app on Riviu Data
 

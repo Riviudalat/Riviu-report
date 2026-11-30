@@ -60,8 +60,10 @@ VIEWER_GET_PATHS = frozenset({
     "/riviu-data/months", "/riviu-data/rows", "/riviu-data/report-partners", "/riviu-data/report-posters",
 })
 VIEWER_POST_PATHS = frozenset({"/export-report", "/riviu-data/export-report"})
-# Built frontend assets (the React app under /app/) and the classic page's static files.
-VIEWER_ASSET_PREFIXES = ("/static/", "/app/")
+# Built frontend assets (the React app under /app/) and the classic page's static files, and the
+# public pages of Riviu Manager comments that partner reports link to (riviu/api/comments.py: a page
+# opens only for a key this server signed).
+VIEWER_ASSET_PREFIXES = ("/static/", "/app/", "/comment/")
 VIEWER_FORBIDDEN = "Tài khoản của bạn chỉ có quyền xem và tải báo cáo đối tác."
 
 
